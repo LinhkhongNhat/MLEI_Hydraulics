@@ -33,6 +33,7 @@ namespace MLEI_Hydraulics
 
     public class AutoTagSettings
     {
+        public double BranchOffsetMm { get; set; } = 130;
         public TagTypeRef Horizontal { get; set; } = new TagTypeRef("AN_PIPE ANNOTATIONS", "SIZE");
         public TagTypeRef Sloped { get; set; } = new TagTypeRef("AN_PIPE ANNOTATIONS", "SIZE_GRADE");
         public TagTypeRef Vertical { get; set; } = new TagTypeRef("AN_HEXTAG", "COMMENT DOWN");

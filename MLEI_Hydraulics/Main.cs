@@ -46,8 +46,8 @@ namespace MLEI_Hydraulics
             // 2. Auto tag settings
             PushButtonData tagSettings = new PushButtonData(
                 "AutoTagSettings",
-                "Auto tag settings",
-                asm,
+                "Settings",
+                 asm,
                 "MLEI_Hydraulics.AutoTagSettingsCommand")
             {
                 ToolTip = "Choose the tag types used by the Auto tag buttons.",
@@ -71,6 +71,35 @@ namespace MLEI_Hydraulics
 
             ribbonPanel.AddStackedItems(tagUpLeft, tagDownLeft);
             ribbonPanel.AddStackedItems(tagUpRight, tagDownRight);
+
+            // 4. Branch offset
+            PushButtonData branchOffset = new PushButtonData(
+                "BranchOffset",
+                "Branch Offset",
+                asm,
+                "MLEI_Hydraulics.BranchOffsetCommand")
+            {
+                ToolTip = "Select pipes, then lift the whole connected branch up by 130 mm."
+                // LargeImage = new BitmapImage(new Uri("pack://application:,,,/MLEI_Hydraulics;component/Resources/BranchOffset.png"))
+            };
+            ribbonPanel.AddItem(branchOffset);
+
+            // 5. Align sloped pipes
+            PushButtonData alignData = new PushButtonData("AlignPipes", "Align pipes", asm, "MLEI_Hydraulics.AlignPipesCommand")
+            {
+                ToolTip = "Pick a reference pipe, then a second pipe. The second pipe is moved onto the reference " +
+              "line (same slope) or to a crossing point (different slopes) and joined with a union or elbow. " +
+              "Pipe lengths are not changed."
+            };
+
+            PushButtonData alignTrimData = new PushButtonData(
+                "AlignPipesTrim", "Align + trim/extend", asm, "MLEI_Hydraulics.AlignPipesTrimCommand")
+            {
+                ToolTip = "Same as Align pipes, but both pipes are also trimmed or extended so they meet exactly " +
+                          "at the intersection point before being connected."
+            };
+
+            ribbonPanel.AddStackedItems(alignData, alignTrimData);
 
             return Result.Succeeded;
         }

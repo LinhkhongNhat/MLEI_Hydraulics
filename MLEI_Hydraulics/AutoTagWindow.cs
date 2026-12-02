@@ -3,11 +3,14 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
+using System.Globalization;
 
 namespace MLEI_Hydraulics
 {
     public class AutoTagWindow : Window
     {
+        private TextBox _offsetBox;
+
         private ComboBox _horizontalBox;
         private ComboBox _slopedBox;
         private ComboBox _verticalBox;
@@ -20,7 +23,7 @@ namespace MLEI_Hydraulics
 
         public AutoTagWindow(IEnumerable<TagTypeRef> tagTypes, AutoTagSettings current)
         {
-            Title = "Auto Tag Settings";
+            Title = "MLEI Tool Settings";
             Width = 450;
             SizeToContent = SizeToContent.Height;
             ResizeMode = ResizeMode.NoResize;
@@ -36,6 +39,7 @@ namespace MLEI_Hydraulics
             _horizontalBox = AddTagRow(root, "Horizontal pipes", types, current.Horizontal);
             _slopedBox = AddTagRow(root, "Sloped pipes", types, current.Sloped);
             _verticalBox = AddTagRow(root, "Vertical pipes", types, current.Vertical);
+            _offsetBox = AddOffsetRow(root, current.BranchOffsetMm);
 
             // Add minimum pipe length setting
             AddSettingRow(root, "Min. Length (minimum pipe length for auto tag) - mm", out _minimumLengthBox, current.MinimumPipeLength.ToString("F0"));
@@ -47,6 +51,34 @@ namespace MLEI_Hydraulics
 
             Content = root;
             UpdateOkState();
+        }
+
+        private TextBox AddOffsetRow(Panel parent, double valueMm)
+        {
+            parent.Children.Add(new TextBlock
+            {
+                Text = "Branch Offset: lift distance (mm, negative lowers)",
+                FontWeight = FontWeights.SemiBold,
+                Margin = new Thickness(0, 8, 0, 4)
+            });
+
+            TextBox box = new TextBox
+            {
+                Text = valueMm.ToString("0.##", CultureInfo.CurrentCulture),
+                Padding = new Thickness(2),
+                Margin = new Thickness(0, 0, 0, 12)
+            };
+            box.TextChanged += (s, e) => UpdateOkState();
+            parent.Children.Add(box);
+            return box;
+        }
+
+        private bool TryReadOffset(out double mm)
+        {
+            string text = _offsetBox.Text.Trim();
+            bool ok = double.TryParse(text, NumberStyles.Float, CultureInfo.CurrentCulture, out mm)
+                   || double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out mm);
+            return ok && Math.Abs(mm) > 0 && Math.Abs(mm) <= 10000;
         }
 
         private ComboBox AddTagRow(Panel parent, string label, List<TagTypeRef> types, TagTypeRef preferred)
@@ -103,16 +135,15 @@ namespace MLEI_Hydraulics
 
         private void UpdateOkState()
         {
-            if (_okButton == null || _horizontalBox == null || _slopedBox == null || _verticalBox == null)
+            if (_okButton == null || _horizontalBox == null || _slopedBox == null ||
+                _verticalBox == null || _offsetBox == null)
                 return;
 
-            bool valid = _horizontalBox.SelectedItem != null &&
-                         _slopedBox.SelectedItem != null &&
-                         _verticalBox.SelectedItem != null &&
-                         ValidateNumericInput(_minimumLengthBox.Text) &&
-                         ValidateNumericInput(_tagOffsetBox.Text);
-
-            _okButton.IsEnabled = valid;
+            _okButton.IsEnabled =
+                _horizontalBox.SelectedItem != null &&
+                _slopedBox.SelectedItem != null &&
+                _verticalBox.SelectedItem != null &&
+                TryReadOffset(out _);
         }
 
         private bool ValidateNumericInput(string text)
@@ -141,16 +172,13 @@ namespace MLEI_Hydraulics
 
         private AutoTagSettings ReadSettings()
         {
-            double minLength = double.TryParse(_minimumLengthBox.Text, out double ml) && ml > 0 ? ml : 2000.0;
-            double tagOffset = double.TryParse(_tagOffsetBox.Text, out double to) && to > 0 ? to : 20.0;
-
+            TryReadOffset(out double mm);
             return new AutoTagSettings
             {
                 Horizontal = (TagTypeRef)_horizontalBox.SelectedItem,
                 Sloped = (TagTypeRef)_slopedBox.SelectedItem,
                 Vertical = (TagTypeRef)_verticalBox.SelectedItem,
-                MinimumPipeLength = minLength,
-                TagOffsetDistance = tagOffset
+                BranchOffsetMm = mm
             };
         }
     }
