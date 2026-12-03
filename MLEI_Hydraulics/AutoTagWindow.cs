@@ -41,11 +41,17 @@ namespace MLEI_Hydraulics
             _verticalBox = AddTagRow(root, "Vertical pipes", types, current.Vertical);
             _offsetBox = AddOffsetRow(root, current.BranchOffsetMm);
 
+
+
             // Add minimum pipe length setting
-            AddSettingRow(root, "Min. Length (minimum pipe length for auto tag) - mm", out _minimumLengthBox, current.MinimumPipeLength.ToString("F0"));
+            AddSettingRow(root, "Min. Length (minimum pipe length for auto tag) - mm",
+                out _minimumLengthBox,
+                current.MinimumPipeLength.ToString("0.##", CultureInfo.CurrentCulture));
 
             // Add tag offset distance setting
-            AddSettingRow(root, "Tag Offset Distance (distance from pipe) - mm", out _tagOffsetBox, current.TagOffsetDistance.ToString("F1"));
+            AddSettingRow(root, "Tag Offset Distance (distance from pipe) - mm",
+                out _tagOffsetBox,
+                current.TagOffsetDistance.ToString("0.##", CultureInfo.CurrentCulture));
 
             root.Children.Add(BuildButtons());
 
@@ -75,11 +81,20 @@ namespace MLEI_Hydraulics
 
         private bool TryReadOffset(out double mm)
         {
-            string text = _offsetBox.Text.Trim();
-            bool ok = double.TryParse(text, NumberStyles.Float, CultureInfo.CurrentCulture, out mm)
-                   || double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out mm);
-            return ok && Math.Abs(mm) > 0 && Math.Abs(mm) <= 10000;
+            return TryParseMm(_offsetBox.Text, out mm) && Math.Abs(mm) > 0 && Math.Abs(mm) <= 10000;
         }
+
+        private bool TryReadMinLength(out double mm)
+        {
+            return TryParseMm(_minimumLengthBox.Text, out mm) && mm > 0 && mm <= 100000;
+        }
+
+        private bool TryReadTagOffset(out double mm)
+        {
+            // 0 is allowed (tag right at the pipe edge)
+            return TryParseMm(_tagOffsetBox.Text, out mm) && mm >= 0 && mm <= 10000;
+        }
+
 
         private ComboBox AddTagRow(Panel parent, string label, List<TagTypeRef> types, TagTypeRef preferred)
         {
@@ -136,20 +151,26 @@ namespace MLEI_Hydraulics
         private void UpdateOkState()
         {
             if (_okButton == null || _horizontalBox == null || _slopedBox == null ||
-                _verticalBox == null || _offsetBox == null)
+                _verticalBox == null || _offsetBox == null ||
+                _minimumLengthBox == null || _tagOffsetBox == null)
                 return;
 
             _okButton.IsEnabled =
                 _horizontalBox.SelectedItem != null &&
                 _slopedBox.SelectedItem != null &&
                 _verticalBox.SelectedItem != null &&
-                TryReadOffset(out _);
+                TryReadOffset(out _) &&
+                TryReadMinLength(out _) &&
+                TryReadTagOffset(out _);
         }
 
-        private bool ValidateNumericInput(string text)
+        private static bool TryParseMm(string text, out double value)
         {
-            return double.TryParse(text, out double value) && value > 0;
+            text = (text ?? "").Trim();
+            return double.TryParse(text, NumberStyles.Float, CultureInfo.CurrentCulture, out value)
+                || double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out value);
         }
+
 
         private void AddSettingRow(Panel parent, string label, out TextBox textBox, string initialValue)
         {
@@ -170,15 +191,22 @@ namespace MLEI_Hydraulics
             parent.Children.Add(textBox);
         }
 
+
+
         private AutoTagSettings ReadSettings()
         {
-            TryReadOffset(out double mm);
+            TryReadOffset(out double branchMm);
+            TryReadMinLength(out double minLengthMm);
+            TryReadTagOffset(out double tagOffsetMm);
+
             return new AutoTagSettings
             {
                 Horizontal = (TagTypeRef)_horizontalBox.SelectedItem,
                 Sloped = (TagTypeRef)_slopedBox.SelectedItem,
                 Vertical = (TagTypeRef)_verticalBox.SelectedItem,
-                BranchOffsetMm = mm
+                BranchOffsetMm = branchMm,
+                MinimumPipeLength = minLengthMm,
+                TagOffsetDistance = tagOffsetMm
             };
         }
     }
