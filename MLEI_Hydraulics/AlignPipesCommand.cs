@@ -91,9 +91,10 @@ namespace MLEI_Hydraulics
 
                 doc.Regenerate();
 
+                // Align only: the move above is all that happens. No trim, no fitting, no connection.
                 note = trimExtend
                     ? TrimExtendAndConnect(doc, reference, target, parallel, meet)
-                    : ConnectOnly(doc, reference, target, parallel);
+                    : null;
 
                 tx.Commit();
             }
@@ -139,7 +140,7 @@ namespace MLEI_Hydraulics
 
         #region connect
 
-        /// <summary>Align only: join the two closest free ends with a union or elbow.</summary>
+        /// <summary>Align only: moves the second pipe onto the reference. No trimming, no fitting, no connecting.</summary>
         private static string ConnectOnly(Document doc, Pipe reference, Pipe target, bool parallel)
         {
             Connector c1, c2;

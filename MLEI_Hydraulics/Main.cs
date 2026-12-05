@@ -88,8 +88,8 @@ namespace MLEI_Hydraulics
             PushButtonData alignData = new PushButtonData("AlignPipes", "Align pipes", asm, "MLEI_Hydraulics.AlignPipesCommand")
             {
                 ToolTip = "Pick a reference pipe, then a second pipe. The second pipe is moved onto the reference " +
-              "line (same slope) or to a crossing point (different slopes) and joined with a union or elbow. " +
-              "Pipe lengths are not changed."
+                          "line (same slope) or to a crossing point (different slopes). " +
+                          "Nothing is trimmed, extended or connected."
             };
 
             PushButtonData alignTrimData = new PushButtonData(
