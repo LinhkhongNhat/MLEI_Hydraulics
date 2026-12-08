@@ -33,14 +33,24 @@ namespace MLEI_Hydraulics
 
     public class AutoTagSettings
     {
+
+
         public double BranchOffsetMm { get; set; } = 130;
+        public double ElbowMiddlePipeMm { get; set; } = 50.0;   // short pipe between the two 45° elbows
         public TagTypeRef Horizontal { get; set; } = new TagTypeRef("AN_PIPE ANNOTATIONS", "SIZE");
-        public TagTypeRef Sloped { get; set; } = new TagTypeRef("AN_PIPE ANNOTATIONS", "SIZE_GRADE");
+        public TagTypeRef Sloped { get; set; } = new TagTypeRef("AN_PIPE ANNOTATIONS", "SIZE_GRADE"); // long: system + size + slope
+        public TagTypeRef SlopedShort { get; set; } = new TagTypeRef("AN_PIPE ANNOTATIONS", "SIZE");  // short: system + size
+        public double SlopedLengthLimitMm { get; set; } = 1800.0;
         public TagTypeRef Vertical { get; set; } = new TagTypeRef("AN_HEXTAG", "COMMENT DOWN");
 
         // Configurable parameters
         public double MinimumPipeLength { get; set; } = 2000.0; // in millimeters
         public double TagOffsetDistance { get; set; } = 20.0; // in millimeters
+
+        public double Elbow45PipeMm { get; set; } = 500.0;   // length of the 45° pipe created by Elbow 45 up/down
+
+        public AutoTagSettings Clone() => (AutoTagSettings)MemberwiseClone();
+
 
         // %AppData%\MLEI_Hydraulics\AutoTagSettings.xml
         private static string FilePath
@@ -75,6 +85,13 @@ namespace MLEI_Hydraulics
                                 loaded.MinimumPipeLength = 2000.0;
                             if (loaded.TagOffsetDistance < 0)
                                 loaded.TagOffsetDistance = 20.0;
+                            if (loaded.Elbow45PipeMm <= 0)
+                                loaded.Elbow45PipeMm = 500.0;
+                            if (loaded.SlopedShort == null)
+                                loaded.SlopedShort = new TagTypeRef("AN_PIPE ANNOTATIONS", "SIZE");
+                            if (loaded.SlopedLengthLimitMm <= 0)
+                                loaded.SlopedLengthLimitMm = 1800.0;
+
                             return loaded;
                         }
                     }

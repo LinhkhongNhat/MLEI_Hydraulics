@@ -51,7 +51,8 @@ namespace MLEI_Hydraulics
             AutoTagSettings settings = AutoTagSettings.Load();
             if (FindTagType(pipeTagTypes, settings.Horizontal) == null ||
                 FindTagType(pipeTagTypes, settings.Sloped) == null ||
-                FindTagType(pipeTagTypes, settings.Vertical) == null)
+                FindTagType(pipeTagTypes, settings.Vertical) == null ||
+                FindTagType(pipeTagTypes, settings.SlopedShort) == null)
             {
                 settings = ShowSettingsWindow(commandData, pipeTagTypes, settings);
                 if (settings == null)
@@ -65,6 +66,14 @@ namespace MLEI_Hydraulics
                 FamilySymbol horizontalTagType = FindTagType(pipeTagTypes, settings.Horizontal);
                 FamilySymbol slopedTagType = FindTagType(pipeTagTypes, settings.Sloped);
                 FamilySymbol verticalTagType = FindTagType(pipeTagTypes, settings.Vertical);
+                FamilySymbol slopedShortTagType = FindTagType(pipeTagTypes, settings.SlopedShort);
+                if (slopedShortTagType == null)
+                {
+                    TaskDialog.Show("Auto Tag", $"Cannot find {settings.SlopedShort}");
+                    return Result.Failed;
+                }
+                foreach (FamilySymbol s in new[] { horizontalTagType, slopedTagType, slopedShortTagType, verticalTagType })
+                    if (!s.IsActive) s.Activate();
 
                 if (horizontalTagType == null)
                 {
@@ -141,8 +150,11 @@ namespace MLEI_Hydraulics
                     XYZ direction = (line.GetEndPoint(1)-line.GetEndPoint(0)).Normalize();
                     // separate horizontal, sloped, and vertical pipes
                     bool isVertical = Math.Abs(direction.Z) > 0.99;
+                    double slopedLimitFt = UnitUtils.ConvertToInternalUnits(settings.SlopedLengthLimitMm, UnitTypeId.Millimeters);
 
                     bool isSloped = Math.Abs(direction.Z) > 0.001 && Math.Abs(direction.Z) < 0.99;
+
+                    
 
                     FamilySymbol selectedTagType;
 
@@ -150,9 +162,10 @@ namespace MLEI_Hydraulics
                     {
                         selectedTagType = verticalTagType;
                     }
+                    
                     else if (isSloped)
                     {
-                        selectedTagType = slopedTagType;
+                        selectedTagType = curve.Length < slopedLimitFt ? slopedShortTagType : slopedTagType;
                     }
                     else
                     {
@@ -218,7 +231,11 @@ namespace MLEI_Hydraulics
                 // OLD:  ... verticalTagType, settings.VerticalDirection, ref taggedCount);
                 PlaceVerticalTags(doc, doc.ActiveView, verticalPipes, verticalTagType, verticalDirection, settings, ref taggedCount);
                 trans.Commit();
+
+                
             }
+
+
 
             return Result.Succeeded;
         }
