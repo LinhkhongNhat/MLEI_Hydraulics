@@ -16,6 +16,7 @@ namespace MLEI_Hydraulics
         private ComboBox _horizontalBox;
         private ComboBox _slopedBox;
         private ComboBox _verticalBox;
+        private ComboBox _verticalDomesticBox, _verticalSanitaryBox, _verticalVentBox;
         private ComboBox _slopedShortBox; 
         private TextBox _slopedLimitBox;
         private TextBox _minimumLengthBox;
@@ -41,12 +42,19 @@ namespace MLEI_Hydraulics
                 .OrderBy(t => t.FamilyName)
                 .ThenBy(t => t.TypeName)
                 .ToList();
+            types.Insert(0, TagTypeRef.None());
 
             StackPanel root = new StackPanel { Margin = new Thickness(16) };
 
             AddHeader(root, "Auto tag - tag types (optional: leave empty to keep the saved choice)");
             _horizontalBox = AddTagRow(root, "Horizontal pipes", types, current.Horizontal);
-            _verticalBox = AddTagRow(root, "Vertical pipes", types, current.Vertical);
+
+            AddHeader(root, "Vertical pipes - tag by system classification");
+            _verticalDomesticBox = AddTagRow(root, "Domestic cold / hot water", types, current.VerticalDomestic);
+            _verticalSanitaryBox = AddTagRow(root, "Sanitary", types, current.VerticalSanitary);
+            _verticalVentBox = AddTagRow(root, "Vent", types, current.VerticalVent);
+            _verticalBox = AddTagRow(root, "Other systems (fallback)", types, current.Vertical);
+
             AddHeader(root, "Sloped pipes");
             _slopedShortBox = AddTagRow(root, "Shorter than the limit (system + size)", types, current.SlopedShort);
             AddSettingRow(root, "Length limit between the two sloped tags - mm",
@@ -59,7 +67,12 @@ namespace MLEI_Hydraulics
 
             root.Children.Add(BuildButtons());
 
-            Content = root;
+            MaxHeight = SystemParameters.WorkArea.Height - 40;
+            Content = new ScrollViewer
+            {
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                Content = root
+            };
             UpdateOkState();
         }
 
@@ -90,8 +103,10 @@ namespace MLEI_Hydraulics
 
             if (preferred != null)
             {
-                box.SelectedItem = types.FirstOrDefault(
-                    t => t.FamilyName == preferred.FamilyName && t.TypeName == preferred.TypeName);
+                box.SelectedItem = preferred.IsNone
+                    ? types.First(t => t.IsNone)
+                    : types.FirstOrDefault(
+                        t => t.FamilyName == preferred.FamilyName && t.TypeName == preferred.TypeName);
             }
 
             parent.Children.Add(box);
@@ -176,6 +191,9 @@ namespace MLEI_Hydraulics
             result.Sloped = _slopedBox.SelectedItem as TagTypeRef ?? _current.Sloped;
             result.SlopedShort = _slopedShortBox.SelectedItem as TagTypeRef ?? _current.SlopedShort;
             result.Vertical = _verticalBox.SelectedItem as TagTypeRef ?? _current.Vertical;
+            result.VerticalDomestic = _verticalDomesticBox.SelectedItem as TagTypeRef ?? _current.VerticalDomestic;
+            result.VerticalSanitary = _verticalSanitaryBox.SelectedItem as TagTypeRef ?? _current.VerticalSanitary;
+            result.VerticalVent = _verticalVentBox.SelectedItem as TagTypeRef ?? _current.VerticalVent;
             result.MinimumPipeLength = minLength;
             result.TagOffsetDistance = tagOffset;
             result.SlopedLengthLimitMm = slopedLimit;

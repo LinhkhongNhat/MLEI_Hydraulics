@@ -26,7 +26,9 @@ namespace MLEI_Hydraulics
             RibbonPanel sheetPanel = application.CreateRibbonPanel(TabName, "Sheet");
             RibbonPanel annotationPanel = application.CreateRibbonPanel(TabName, "Annotation");
             RibbonPanel modelingPanel = application.CreateRibbonPanel(TabName, "Modeling");
+            RibbonPanel structuralPanel = application.CreateRibbonPanel(TabName, "Structural");
 
+            BuildStructuralPanel(structuralPanel, asm);
             BuildSheetPanel(sheetPanel, asm);
             BuildAnnotationPanel(annotationPanel, asm);
             BuildModelingPanel(modelingPanel, asm);
@@ -59,29 +61,46 @@ namespace MLEI_Hydraulics
         private static void BuildAnnotationPanel(RibbonPanel panel, string asm)
         {
             // Settings
-            PushButtonData tagSettings = new PushButtonData(
-                "AutoTagSettings",
-                "Settings",
-                asm,
-                "MLEI_Hydraulics.AutoTagSettingsCommand")
+            PushButtonData tagSettings = new PushButtonData("AutoTagSettings", "Settings", asm, "MLEI_Hydraulics.AutoTagSettingsCommand")
             {
-                ToolTip = "Choose the tag types and annotation settings.",
-                LargeImage = Icon("AutoTagSettings.png")
+                ToolTip = "Choose the tag type for horizontal, sloped and vertical pipes (or (None) to skip that pipe type), " +
+              "the minimum pipe length to tag, the tag offset distance and the branch offset.",
+                LargeImage = new BitmapImage(new Uri("pack://application:,,,/MLEI_Hydraulics;component/Resources/AutoTagSettings.png"))
             };
-            panel.AddItem(tagSettings);
 
-            // Four tag buttons in a 2x2 block that mirrors the directions:
-            //    left column  = up-left (top), down-left (bottom)
-            //    right column = up-right (top), down-right (bottom)
             PushButtonData tagUpLeft = new PushButtonData("AutoTagUpLeft", "Tag up-left", asm, "MLEI_Hydraulics.AutoTagUpLeft")
-            { ToolTip = "Auto tag the selected pipes. Vertical pipe tags go up and to the left." };
-            PushButtonData tagDownLeft = new PushButtonData("AutoTagDownLeft", "Tag down-left", asm, "MLEI_Hydraulics.AutoTagDownLeft")
-            { ToolTip = "Auto tag the selected pipes. Vertical pipe tags go down and to the left." };
-            PushButtonData tagUpRight = new PushButtonData("AutoTagUpRight", "Tag up-right", asm, "MLEI_Hydraulics.AutoTagUpRight")
-            { ToolTip = "Auto tag the selected pipes. Vertical pipe tags go up and to the right." };
-            PushButtonData tagDownRight = new PushButtonData("AutoTagDownRight", "Tag down-right", asm, "MLEI_Hydraulics.AutoTagDownRight")
-            { ToolTip = "Auto tag the selected pipes. Vertical pipe tags go down and to the right." };
+            {
+                ToolTip = "Auto tag the selected pipes.\n" +
+                        "Pipes running left-right on screen: tag above the pipe.\n" +
+                        "Pipes running up-down on screen: tag on the left of the pipe.\n" +
+                        "Vertical pipes (risers): tag up and to the left."
+            };
 
+            PushButtonData tagDownLeft = new PushButtonData("AutoTagDownLeft", "Tag down-left", asm, "MLEI_Hydraulics.AutoTagDownLeft")
+            {
+                ToolTip = "Auto tag the selected pipes.\n" +
+                        "Pipes running left-right on screen: tag below the pipe.\n" +
+                        "Pipes running up-down on screen: tag on the left of the pipe.\n" +
+                        "Vertical pipes (risers): tag down and to the left."
+            };
+
+            PushButtonData tagUpRight = new PushButtonData("AutoTagUpRight", "Tag up-right", asm, "MLEI_Hydraulics.AutoTagUpRight")
+            {
+                ToolTip = "Auto tag the selected pipes.\n" +
+                        "Pipes running left-right on screen: tag above the pipe.\n" +
+                        "Pipes running up-down on screen: tag on the right of the pipe.\n" +
+                        "Vertical pipes (risers): tag up and to the right."
+            };
+
+            PushButtonData tagDownRight = new PushButtonData("AutoTagDownRight", "Tag down-right", asm, "MLEI_Hydraulics.AutoTagDownRight")
+            {
+                ToolTip = "Auto tag the selected pipes.\n" +
+                        "Pipes running left-right on screen: tag below the pipe.\n" +
+                        "Pipes running up-down on screen: tag on the right of the pipe.\n" +
+                        "Vertical pipes (risers): tag down and to the right."
+            };
+
+            panel.AddItem(tagSettings);
             panel.AddStackedItems(tagUpLeft, tagDownLeft);
             panel.AddStackedItems(tagUpRight, tagDownRight);
         }
@@ -162,6 +181,28 @@ namespace MLEI_Hydraulics
         }
         #endregion
 
+        #region Structural panel
+        private static void BuildStructuralPanel(RibbonPanel panel, string asm)
+        {
+            PushButtonData structuralSettings = new PushButtonData("StructuralSettings","Settings",asm,"MLEI_Hydraulics.Structural.StructuralSettingsCommand")
+            {
+                ToolTip = "Settings for the Structural tools (library folder for New Type).",
+                LargeImage = Icon("AutoTagSettings.png")   // reuses the gear icon, like the Modeling settings
+            };
+
+            PushButtonData newType = new PushButtonData(
+                "NewType",
+                "New\nType",
+                asm,
+                "MLEI_Hydraulics.Structural.NewTypeCommand")
+            {
+                ToolTip = "Select an instance in a view, or one type in the Project Browser, then add new types from the MLEI library."
+                // LargeImage = Icon("NewType.png")
+            };
+            panel.AddItem(structuralSettings);
+            panel.AddItem(newType);
+        }
+        #endregion
         private static BitmapImage Icon(string fileName)
         {
             return new BitmapImage(new Uri(ResPath + fileName));

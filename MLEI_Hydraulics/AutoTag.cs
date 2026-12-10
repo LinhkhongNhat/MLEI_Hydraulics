@@ -49,10 +49,13 @@ namespace MLEI_Hydraulics
 
             // Use the saved tag types; if one is missing in this project, let the user pick
             AutoTagSettings settings = AutoTagSettings.Load();
-            if (FindTagType(pipeTagTypes, settings.Horizontal) == null ||
-                FindTagType(pipeTagTypes, settings.Sloped) == null ||
-                FindTagType(pipeTagTypes, settings.Vertical) == null ||
-                FindTagType(pipeTagTypes, settings.SlopedShort) == null)
+            if (IsTagMissing(pipeTagTypes, settings.Horizontal) ||
+    IsTagMissing(pipeTagTypes, settings.Sloped) ||
+    IsTagMissing(pipeTagTypes, settings.SlopedShort) ||
+    IsTagMissing(pipeTagTypes, settings.Vertical) ||
+    IsTagMissing(pipeTagTypes, settings.VerticalDomestic) ||
+    IsTagMissing(pipeTagTypes, settings.VerticalSanitary) ||
+    IsTagMissing(pipeTagTypes, settings.VerticalVent))
             {
                 settings = ShowSettingsWindow(commandData, pipeTagTypes, settings);
                 if (settings == null)
@@ -65,39 +68,21 @@ namespace MLEI_Hydraulics
 
                 FamilySymbol horizontalTagType = FindTagType(pipeTagTypes, settings.Horizontal);
                 FamilySymbol slopedTagType = FindTagType(pipeTagTypes, settings.Sloped);
-                FamilySymbol verticalTagType = FindTagType(pipeTagTypes, settings.Vertical);
                 FamilySymbol slopedShortTagType = FindTagType(pipeTagTypes, settings.SlopedShort);
-                if (slopedShortTagType == null)
-                {
-                    TaskDialog.Show("Auto Tag", $"Cannot find {settings.SlopedShort}");
-                    return Result.Failed;
-                }
-                foreach (FamilySymbol s in new[] { horizontalTagType, slopedTagType, slopedShortTagType, verticalTagType })
-                    if (!s.IsActive) s.Activate();
 
-                if (horizontalTagType == null)
+                VerticalTypes vTypes = new VerticalTypes
                 {
-                    TaskDialog.Show("Auto Tag", $"Cannot find {settings.Horizontal}");
-                    return Result.Failed;
-                }
+                    Other = FindTagType(pipeTagTypes, settings.Vertical),
+                    Domestic = FindTagType(pipeTagTypes, settings.VerticalDomestic),
+                    Sanitary = FindTagType(pipeTagTypes, settings.VerticalSanitary),
+                    Vent = FindTagType(pipeTagTypes, settings.VerticalVent)
+                };
 
-                if (slopedTagType == null)
-                {
-                    TaskDialog.Show("Auto Tag", $"Cannot find {settings.Sloped}");
-                    return Result.Failed;
-                }
+                // A loaded but unused tag type can be inactive
+                foreach (FamilySymbol s in new[] { horizontalTagType, slopedTagType, slopedShortTagType,
+                                   vTypes.Other, vTypes.Domestic, vTypes.Sanitary, vTypes.Vent })
+                    if (s != null && !s.IsActive) s.Activate();
 
-                if (verticalTagType == null)
-                {
-                    TaskDialog.Show("Auto Tag", $"Cannot find {settings.Vertical}");
-                    return Result.Failed;
-                }
-
-                // A tag type that is loaded but never used can be inactive; activate the ones we will use
-                foreach (FamilySymbol s in new[] { horizontalTagType, slopedTagType, verticalTagType })
-                {
-                    if (!s.IsActive) s.Activate();
-                }
 
                 HashSet<ElementId> taggedPipeIds = new HashSet<ElementId>();
 
@@ -154,26 +139,18 @@ namespace MLEI_Hydraulics
 
                     bool isSloped = Math.Abs(direction.Z) > 0.001 && Math.Abs(direction.Z) < 0.99;
 
-                    
 
-                    FamilySymbol selectedTagType;
 
-                    if (isVertical)
+                    FamilySymbol selectedTagType = null;
+                    if (!isVertical)
                     {
-                        selectedTagType = verticalTagType;
-                    }
-                    
-                    else if (isSloped)
-                    {
-                        selectedTagType = curve.Length < slopedLimitFt ? slopedShortTagType : slopedTagType;
-                    }
-                    else
-                    {
-                        selectedTagType = horizontalTagType;
-                    }
+                        selectedTagType = isSloped
+                            ? (curve.Length < slopedLimitFt ? slopedShortTagType : slopedTagType)
+                            : horizontalTagType;
 
-                    //Create a perpendicular vector in the XY plane
-                    XYZ offsetDirection = new XYZ(-direction.Y, direction.X, 0).Normalize();
+                        // (None) chosen for this pipe type: skip quietly
+                        if (selectedTagType == null) continue;
+                    }
 
                     // Midpoint of pipe
                     XYZ midPoint = curve.Evaluate(0.5, true);
@@ -182,12 +159,16 @@ namespace MLEI_Hydraulics
 
                     if (isVertical)
                     {
+                        FamilySymbol vType = PickVerticalType(doc, pipe, vTypes);
+                        if (vType == null) continue;   // nothing to tag with
+
                         verticalPipes.Add(new VPipe
                         {
                             Pipe = pipe,
                             Pt = midPoint,
                             R = midPoint.DotProduct(doc.ActiveView.RightDirection),
-                            U = midPoint.DotProduct(doc.ActiveView.UpDirection)
+                            U = midPoint.DotProduct(doc.ActiveView.UpDirection),
+                            TagType = vType
                         });
                         continue;
                     }
@@ -211,14 +192,31 @@ namespace MLEI_Hydraulics
                         double offsetInFeet = UnitUtils.ConvertToInternalUnits(settings.TagOffsetDistance, UnitTypeId.Millimeters);
                         double moveDistance = diameter + offsetInFeet;
 
-                        // Determine horizontal placement based on the vertical direction button pressed
-                        // UpLeft/UpRight -> place tag above horizontal pipe
-                        // DownLeft/DownRight -> place tag below horizontal pipe
-                        bool placeAbove = (verticalDirection == VerticalTagDirection.UpLeft || verticalDirection == VerticalTagDirection.UpRight);
+                        // Screen axes of the active view (independent of how the pipe was drawn)
+                        XYZ viewRight = doc.ActiveView.RightDirection;
+                        XYZ viewUp = doc.ActiveView.UpDirection;
 
-                        XYZ tagOffset = placeAbove 
-                            ? offsetDirection * moveDistance 
-                            : offsetDirection * (-moveDistance);
+                        // Button direction as signs
+                        int sx = (verticalDirection == VerticalTagDirection.UpRight ||
+                                  verticalDirection == VerticalTagDirection.DownRight) ? 1 : -1;
+                        int sy = (verticalDirection == VerticalTagDirection.UpRight ||
+                                  verticalDirection == VerticalTagDirection.UpLeft) ? 1 : -1;
+
+                        // How the pipe runs on screen (sign of the direction doesn't matter, we compare absolute values)
+                        double alongRight = Math.Abs(direction.DotProduct(viewRight));
+                        double alongUp = Math.Abs(direction.DotProduct(viewUp));
+
+                        XYZ tagOffset;
+                        if (alongRight >= alongUp)
+                        {
+                            // Pipe runs mostly left-right on screen: Up buttons = above, Down buttons = below
+                            tagOffset = viewUp * (sy * moveDistance);
+                        }
+                        else
+                        {
+                            // Pipe runs mostly up-down on screen: Left buttons = left, Right buttons = right
+                            tagOffset = viewRight * (sx * moveDistance);
+                        }
 
                         tag.TagHeadPosition = midPoint + tagOffset;
                     }
@@ -229,13 +227,11 @@ namespace MLEI_Hydraulics
                     }
                 }
                 // OLD:  ... verticalTagType, settings.VerticalDirection, ref taggedCount);
-                PlaceVerticalTags(doc, doc.ActiveView, verticalPipes, verticalTagType, verticalDirection, settings, ref taggedCount);
+                PlaceVerticalTags(doc, doc.ActiveView, verticalPipes, verticalDirection, settings, ref taggedCount);
                 trans.Commit();
 
                 
             }
-
-
 
             return Result.Succeeded;
         }
@@ -246,17 +242,28 @@ namespace MLEI_Hydraulics
             public XYZ Pt;
             public double R;   // position along view right axis
             public double U;   // position along view up axis
+            public FamilySymbol TagType;
         }
-        private static void PlaceVerticalTags( Document doc, View view, List<VPipe> vPipes, FamilySymbol tagType, VerticalTagDirection direction, AutoTagSettings settings, ref int taggedCount)
+        private static void PlaceVerticalTags(Document doc, View view, List<VPipe> vPipes,VerticalTagDirection direction, AutoTagSettings settings, ref int taggedCount)
         {
             if (vPipes.Count == 0) return;
 
             XYZ right = view.RightDirection;
             XYZ up = view.UpDirection;
-            double mm = view.Scale * UnitUtils.ConvertToInternalUnits(1, UnitTypeId.Millimeters);
-            double groupDist = UnitUtils.ConvertToInternalUnits(500, UnitTypeId.Millimeters); // model distance
+            double mm = view.Scale * UnitUtils.ConvertToInternalUnits(1, UnitTypeId.Millimeters); // 1 mm on paper, in model feet
+            double groupDist = UnitUtils.ConvertToInternalUnits(500, UnitTypeId.Millimeters);      // cluster distance (model)
+            double alignTol = UnitUtils.ConvertToInternalUnits(40, UnitTypeId.Millimeters);        // same row/column tolerance (model)
 
-            // Direction as signs
+            // Tag size on paper. Adjust to your hex tag.
+            const double tagWidthMm = 9.0;
+            const double tagHeightMm = 10.4;   // hex pitch: points touch when stacked
+            const double sideGapMm = 11.0;     // gap between pipes and the tag block, horizontally
+            const double upDownGapMm = 3.0;    // gap between pipes and the tag block, vertically
+            const double leaderStubMm = 3.0;
+
+            double W = tagWidthMm * mm;
+            double H = tagHeightMm * mm;
+
             int sx = (direction == VerticalTagDirection.UpRight || direction == VerticalTagDirection.DownRight) ? 1 : -1;
             int sy = (direction == VerticalTagDirection.UpRight || direction == VerticalTagDirection.UpLeft) ? 1 : -1;
 
@@ -265,91 +272,126 @@ namespace MLEI_Hydraulics
             foreach (VPipe v in vPipes)
             {
                 List<VPipe> merged = new List<VPipe> { v };
-                for (int i = clusters.Count -1; i>= 0; i--)
+                for (int i = clusters.Count - 1; i >= 0; i--)
                 {
-                    bool near = clusters[i].Any(o =>Math.Sqrt(Math.Pow(o.R - v.R, 2) + Math.Pow(o.U - v.U, 2)) <= groupDist);
+                    bool near = clusters[i].Any(o => Math.Sqrt(Math.Pow(o.R - v.R, 2) + Math.Pow(o.U - v.U, 2)) <= groupDist);
                     if (near)
                     {
                         merged.AddRange(clusters[i]);
                         clusters.RemoveAt(i);
                     }
-
-                }    
+                }
                 clusters.Add(merged);
             }
 
-            // Place each cluster as a touching row of tags
             foreach (List<VPipe> cluster in clusters)
             {
-                cluster.Sort((a, b) => a.R.CompareTo(b.R));   // left to right in the view
+                int n = cluster.Count;
 
-                // Create tags with the leader off to measure clean widths
+                // 1) Grid cell of each pipe, from its position in the view
+                int[] col = GroupIndices(cluster.Select(c => c.R).ToList(), alignTol);   // 0 = leftmost
+                int[] row = GroupIndices(cluster.Select(c => c.U).ToList(), alignTol);   // 0 = lowest
+
+                // Two pipes in the same cell: push the later one along the vertical direction until free
+                HashSet<(int, int)> used = new HashSet<(int, int)>();
+                for (int i = 0; i < n; i++)
+                {
+                    while (!used.Add((col[i], row[i])))
+                        row[i] += sy;
+                }
+
+                int minRow = row.Min(), minCol = col.Min();
+                for (int i = 0; i < n; i++) { row[i] -= minRow; col[i] -= minCol; }
+                int nRows = row.Max() + 1, nCols = col.Max() + 1;
+
+                HashSet<(int, int)> occupied = new HashSet<(int, int)>();
+                for (int i = 0; i < n; i++) occupied.Add((col[i], row[i]));
+
+                // 2) Where the block sits, relative to the pipes
+                double minR = cluster.Min(c => c.R), maxR = cluster.Max(c => c.R);
+                double minU = cluster.Min(c => c.U), maxU = cluster.Max(c => c.U);
+
+                double leftEdge = sx > 0 ? minR + sideGapMm * mm : maxR - sideGapMm * mm - nCols * W;
+                double bottomEdge = sy > 0 ? maxU + upDownGapMm * mm : minU - upDownGapMm * mm - nRows * H;
+
+                // 3) Tag centres (view coordinates) - same layout as the pipes
+                double[] headR = new double[n], headU = new double[n];
+                for (int i = 0; i < n; i++)
+                {
+                    headR[i] = leftEdge + (col[i] + 0.5) * W;
+                    headU[i] = bottomEdge + (row[i] + 0.5) * H;
+                }
+
+                // 4) Create tags (no leader) and regenerate
                 List<IndependentTag> tags = new List<IndependentTag>();
                 foreach (VPipe v in cluster)
                 {
-                    IndependentTag t = IndependentTag.Create(
-                        doc, tagType.Id, view.Id, new Reference(v.Pipe),
-                        false, TagOrientation.Horizontal, v.Pt);
+                    IndependentTag t = IndependentTag.Create(doc, v.TagType.Id, view.Id, new Reference(v.Pipe),false, TagOrientation.Horizontal, v.Pt);
                     tags.Add(t);
                 }
                 doc.Regenerate();
 
-                const double tagWidthMm = 9.0;   // adjust, see below
-                List<double> widths = tags.Select(t => tagWidthMm * mm).ToList();
-                double total = widths.Sum();
-
-                // Index of the tag/pipe that keeps the leader:
-                // leftmost when going right, rightmost when going left (mirror)
-                int leaderIdx = sx > 0 ? 0 : cluster.Count - 1;
-                VPipe anchor = cluster[leaderIdx];
-
-                // Horizontal: where the row's left edge starts (view coordinates)
-                double leftEdgeR = sx > 0
-                    ? anchor.R + 11 * mm               // row starts just right of the anchor pipe
-                    : anchor.R - 11 * mm - total;      // row ends just left of the anchor pipe
-
-                // Vertical: above or below
-                double rowU;
-                if (cluster.Count == 1)
-                    rowU = anchor.U + sy * 8 * mm;
-                else
-                    rowU = sy > 0
-                        ? cluster.Max(c => c.U) + 30 * mm
-                        : cluster.Min(c => c.U) - 30 * mm;
-
-                // Head positions: edges touching
-                XYZ basePt = cluster[0].Pt;
-                double baseR = cluster[0].R, baseU = cluster[0].U;
-                List<XYZ> heads = new List<XYZ>();
-                double cursor = leftEdgeR;
-                for (int i = 0; i < tags.Count; i++)
+                // 5) Leader tag: the one closest to its own pipe, with a free side facing that pipe
+                int leaderIdx = -1;
+                for (int pass = 0; pass < 2 && leaderIdx < 0; pass++)
                 {
-                    double centerR = cursor + widths[i] / 2.0;
-                    heads.Add(basePt + right * (centerR - baseR) + up * (rowU - baseU));
-                    cursor += widths[i];
+                    double best = double.MaxValue;
+                    for (int i = 0; i < n; i++)
+                    {
+                        int side = cluster[i].R < headR[i] ? -1 : 1;
+                        if (pass == 0 && occupied.Contains((col[i] + side, row[i]))) continue;
+
+                        double dist = Math.Sqrt(Math.Pow(headR[i] - cluster[i].R, 2) + Math.Pow(headU[i] - cluster[i].U, 2));
+                        if (dist < best) { best = dist; leaderIdx = i; }
+                    }
                 }
 
-                // Only the leader tag gets a leader (attached to its pipe)
                 tags[leaderIdx].HasLeader = true;
                 tags[leaderIdx].LeaderEndCondition = LeaderEndCondition.Attached;
                 doc.Regenerate();
 
-                for (int i = 0; i < tags.Count; i++)
-                    tags[i].TagHeadPosition = heads[i];
+                // 6) Move tags to their cells
+                XYZ basePt = cluster[0].Pt;
+                double baseR = cluster[0].R, baseU = cluster[0].U;
+                List<XYZ> heads = new List<XYZ>();
+                for (int i = 0; i < n; i++)
+                {
+                    XYZ head = basePt + right * (headR[i] - baseR) + up * (headU[i] - baseU);
+                    heads.Add(head);
+                    tags[i].TagHeadPosition = head;
+                }
                 doc.Regenerate();
 
-                // Short horizontal run into the tag's near edge:
-                // left edge when going right, right edge when going left
-                XYZ elbow = heads[leaderIdx] - right * (sx * (widths[leaderIdx] / 2.0 + 3 * mm));
-                tags[leaderIdx].SetLeaderElbow(new Reference(anchor.Pipe), elbow);
+                // 7) Leader elbow: short horizontal run into the tag edge that faces the pipe
+                int leaderSide = cluster[leaderIdx].R < headR[leaderIdx] ? -1 : 1;
+                XYZ elbow = heads[leaderIdx] + right * (leaderSide * (W / 2.0 + leaderStubMm * mm));
+                tags[leaderIdx].SetLeaderElbow(new Reference(cluster[leaderIdx].Pipe), elbow);
 
-                taggedCount += tags.Count;
-
+                taggedCount += n;
             }
+        }
+
+        /// <summary>Groups sorted values: a gap bigger than tol starts a new group. Returns the group number per value (0 = smallest).</summary>
+        private static int[] GroupIndices(List<double> values, double tol)
+        {
+            int n = values.Count;
+            List<int> order = Enumerable.Range(0, n).OrderBy(i => values[i]).ToList();
+            int[] result = new int[n];
+            int g = 0;
+            for (int k = 0; k < n; k++)
+            {
+                if (k > 0 && values[order[k]] - values[order[k - 1]] > tol) g++;
+                result[order[k]] = g;
+            }
+            return result;
         }
         #endregion
 
         #region helper methods
+
+        /// <summary>True when a tag type is chosen (not None) but doesn't exist in this project.</summary>
+        private static bool IsTagMissing(IEnumerable<FamilySymbol> types, TagTypeRef r)
+            => r == null || (!r.IsNone && FindTagType(types, r) == null);
 
         private static FamilySymbol FindTagType(IEnumerable<FamilySymbol> types, TagTypeRef r)
         {
@@ -380,6 +422,35 @@ namespace MLEI_Hydraulics
             AutoTagSettings chosen = window.ChosenSettings;
             chosen.Save();
             return chosen;
+        }
+        private class VerticalTypes
+        {
+            public FamilySymbol Domestic, Sanitary, Vent, Other;
+        }
+
+        /// <summary>Chooses the vertical tag type from the pipe's system classification.
+        /// Returns null when that classification is set to (None), so the pipe is not tagged.</summary>
+        private static FamilySymbol PickVerticalType(Document doc, Pipe pipe, VerticalTypes t)
+        {
+            Parameter p = pipe.get_Parameter(BuiltInParameter.RBS_PIPING_SYSTEM_TYPE_PARAM);
+            ElementId id = p?.AsElementId();
+            PipingSystemType st = (id != null && id != ElementId.InvalidElementId)
+                ? doc.GetElement(id) as PipingSystemType
+                : null;
+            if (st == null) return t.Other;
+
+            switch (st.SystemClassification)
+            {
+                case MEPSystemClassification.DomesticColdWater:
+                case MEPSystemClassification.DomesticHotWater:
+                    return t.Domestic;
+                case MEPSystemClassification.Sanitary:
+                    return t.Sanitary;
+                case MEPSystemClassification.Vent:
+                    return t.Vent;
+                default:
+                    return t.Other;
+            }
         }
         #endregion
     }

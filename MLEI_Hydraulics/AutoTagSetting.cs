@@ -21,6 +21,11 @@ namespace MLEI_Hydraulics
         public string FamilyName { get; set; }
         public string TypeName { get; set; }
 
+        // Get-only, so it is not written to the XML file
+        public bool IsNone => string.IsNullOrEmpty(FamilyName);
+
+        public static TagTypeRef None() => new TagTypeRef("", "");
+
         public TagTypeRef() { }
         public TagTypeRef(string familyName, string typeName)
         {
@@ -28,7 +33,7 @@ namespace MLEI_Hydraulics
             TypeName = typeName;
         }
 
-        public override string ToString() => $"{FamilyName} : {TypeName}";
+        public override string ToString() => IsNone ? "(None)" : $"{FamilyName} : {TypeName}";
     }
 
     public class AutoTagSettings
@@ -42,6 +47,11 @@ namespace MLEI_Hydraulics
         public TagTypeRef SlopedShort { get; set; } = new TagTypeRef("AN_PIPE ANNOTATIONS", "SIZE");  // short: system + size
         public double SlopedLengthLimitMm { get; set; } = 1800.0;
         public TagTypeRef Vertical { get; set; } = new TagTypeRef("AN_HEXTAG", "COMMENT DOWN");
+
+        // Vertical pipe tags by system classification
+        public TagTypeRef VerticalDomestic { get; set; } = new TagTypeRef("AN_HEXTAG", "COMMENT DOWN"); // cold + hot water
+        public TagTypeRef VerticalSanitary { get; set; } = new TagTypeRef("AN_HEXTAG", "COMMENT DOWN");
+        public TagTypeRef VerticalVent { get; set; } = new TagTypeRef("AN_HEXTAG", "COMMENT DOWN");
 
         // Configurable parameters
         public double MinimumPipeLength { get; set; } = 2000.0; // in millimeters
@@ -91,6 +101,9 @@ namespace MLEI_Hydraulics
                                 loaded.SlopedShort = new TagTypeRef("AN_PIPE ANNOTATIONS", "SIZE");
                             if (loaded.SlopedLengthLimitMm <= 0)
                                 loaded.SlopedLengthLimitMm = 1800.0;
+                            if (loaded.VerticalDomestic == null) loaded.VerticalDomestic = loaded.Vertical;
+                            if (loaded.VerticalSanitary == null) loaded.VerticalSanitary = loaded.Vertical;
+                            if (loaded.VerticalVent == null) loaded.VerticalVent = loaded.Vertical;
 
                             return loaded;
                         }

@@ -34,5 +34,8 @@
 		<None Remove="Resources\*.png" />
 		<Resource Include="Resources\*.png" />
 	</ItemGroup>
+	<ItemGroup>
+	  <Folder Include="Structural\NewType\" />
+	</ItemGroup>
 
 </Project>
